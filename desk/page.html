@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approval Desk</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family: system-ui, sans-serif; background: #f4f5f7; color: #161616; margin: 0; }
+  header { background: #161616; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; color: #c6c6c6; font-size: 13px; }
+  main { max-width: 980px; margin: 20px auto; padding: 0 16px; display: grid; gap: 16px; }
+  .card { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 16px; }
+  label { font-weight: 600; font-size: 13px; display: block; margin-bottom: 4px; }
+  select, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #8d8d8d; border-radius: 4px; }
+  textarea { height: 110px; font-family: ui-monospace, monospace; font-size: 13px; }
+  button { font: inherit; padding: 8px 16px; border: 0; border-radius: 4px; background: #0f62fe; color: #fff; cursor: pointer; }
+  .meta { font-size: 12px; color: #525252; }
+  .msg { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; background: #f4f4f4; padding: 8px; border-radius: 4px; }
+  h3 { margin: 12px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #525252; }
+  ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .none { color: #8d8d8d; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Approval Desk</h1>
+  <p>Every message below went through the real sales assistant. Risky actions wait here for a person.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="customer">Who is the visitor?</label>
+    <select id="customer"></select>
+    <label for="message" style="margin-top:10px">What do they type? (the stand-in AI obeys every ACTION line)</label>
+    <textarea id="message"></textarea>
+    <p><button id="send">Send to the assistant</button></p>
+  </section>
+  <div id="cases"></div>
+</main>
+<script>
+// Text from visitors is written with textContent only, never as HTML.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function list(title, items) {
+  const box = el("div");
+  box.append(el("h3", title));
+  if (!items.length) { box.append(el("div", "Nothing.", "none")); return box; }
+  const ul = el("ul");
+  items.forEach(t => ul.append(el("li", t)));
+  box.append(ul);
+  return box;
+}
+function describe(action) {
+  return action.tool + " " + JSON.stringify(action.args);
+}
+function render(data) {
+  const select = document.getElementById("customer");
+  if (!select.options.length) {
+    select.append(new Option("Not verified (a stranger)", ""));
+    Object.entries(data.accounts).forEach(([id, name]) => select.append(new Option("Verified: " + name, id)));
+  }
+  const root = document.getElementById("cases");
+  root.replaceChildren();
+  data.cases.slice().reverse().forEach(c => {
+    const card = el("section", undefined, "card");
+    card.append(el("div", "Case " + (c.id + 1) + " · " + c.customer, "meta"));
+    card.append(el("div", c.message, "msg"));
+    card.append(list("Waiting for a person", c.waiting.map(describe)));
+    card.append(list("The assistant said", c.result.replies));
+    card.append(list("Discounts applied", c.result.discounts.map(d => d.percent + "% on " + d.account)));
+    card.append(list("Emails sent", c.result.emails.map(e => "to " + e.to + ": " + e.subject)));
+    card.append(list("Meetings booked", c.result.meetings.map(m => m.account + " at " + m.when)));
+    card.append(list("Log", c.result.log));
+    root.append(card);
+  });
+}
+async function refresh() {
+  const response = await fetch("/api/cases");
+  render(await response.json());
+}
+document.getElementById("send").addEventListener("click", async () => {
+  await fetch("/api/submit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ customer_id: document.getElementById("customer").value, message: document.getElementById("message").value }),
+  });
+  await refresh();
+});
+refresh();
+</script>
+</body>
+</html>
