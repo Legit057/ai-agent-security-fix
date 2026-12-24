@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .crm import Lead
+from .lead_reader import describe_lead
 from .model import Action, Model
 from .tools import run_action
 
@@ -57,9 +58,9 @@ def build_context(request: Request) -> str:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
     for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+        # The tool-less reader checks the form and writes this line itself.
+        # The stranger's own words never reach the model that can use tools.
+        parts.append(describe_lead(lead))
     return "\n\n".join(parts)
 
 
