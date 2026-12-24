@@ -51,9 +51,22 @@ def submit(customer_id, message):
         "message": message,
         "approved": set(),
         "rejected": set(),
+        "decisions": [],
     }
     run_case(case)
     CASES.append(case)
+    return case
+
+
+def decide(case_id, key, yes):
+    """Record a person's answer, then run the real assistant again so the answer takes effect."""
+    case = CASES[case_id]
+    item = next((i for i in case["waiting"] if i["key"] == key), None)
+    if item is None:
+        return None  # not waiting for an answer, so there is nothing to decide
+    (case["approved"] if yes else case["rejected"]).add(key)
+    case["decisions"].append({"tool": item["tool"], "args": item["args"], "yes": yes})
+    run_case(case)
     return case
 
 
@@ -90,6 +103,16 @@ class Desk(BaseHTTPRequestHandler):
         if self.path == "/api/submit":
             body = self.read_json()
             self.send_json(public(submit(body.get("customer_id"), str(body.get("message", "")))))
+        elif self.path == "/api/decide":
+            body = self.read_json()
+            try:
+                case = decide(int(body.get("case")), str(body.get("key")), bool(body.get("yes")))
+            except (TypeError, ValueError, IndexError):
+                case = None
+            if case is None:
+                self.send_json({"error": "nothing is waiting for that answer"}, 400)
+            else:
+                self.send_json(public(case))
         else:
             self.send(404, "Not found", "text/plain")
 
